@@ -1,0 +1,31 @@
+{
+  "updated": "2026-11-28",
+  "platforms": [
+    {
+      "id": "contentrewards",
+      "name": "Content Rewards",
+      "referral_url": "https://contentrewards.com",
+      "action": "Visit Content Rewards",
+      "pays": "Per approved view, per post, retainers or pools",
+      "payout": "Via Whop",
+      "good_for": ["GTA", "Streams", "Podcasts"]
+    },
+    {
+      "id": "clipster",
+      "name": "Clipster",
+      "referral_url": "https://clipster.com",
+      "action": "Visit Clipster",
+      "pays": "Per approved view or per post, depending on the brief",
+      "payout": "Bank transfer",
+      "min_payout": "$50 balance",
+      "good_for": ["UGC", "Music"]
+    },
+    {
+      "id": "100x-clipping",
+      "name": "100x Clipping",
+      "referral_url": "https://whop.com",
+      "action": "Explore Whop",
+      "note": "Clipping networks on Whop. Check each campaign brief for eligibility and payout details."
+    }
+  ]
+}

@@ -1,11 +1,39 @@
-<div align="center">
+# ClipHub
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**Paste a link. Get captioned 9:16 clips in minutes. Free, local, open-source.**
 
-  <h1>Built with AI Studio</h2>
+[![GitHub](https://img.shields.io/badge/GitHub-asur--814%2Fcliphub-f59e0b?style=for-the-badge&logo=github)](https://github.com/asur-814/cliphub)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+ClipHub is a local-first AI clip studio for gamers and streamers built by [asur-814](https://github.com/asur-814). Turn long videos or local MP4s into vertical 9:16 captioned clips with 11 facecam layouts, animated subtitle styles, highlight scoring, a visual timeline clip editor, live YouTube discovery, and a phone remote.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Features
 
-</div>
+- **One-click Make Clips**: Upload a video or paste a link to generate captioned 9:16 clips locally with FFmpeg.
+- **11 Native Layouts**: Facecam + gameplay stack, blurred fill, full-screen crop, gameplay only, four corner PiP overlays, circle cam, and side-by-side.
+- **Subtitle Styles & Editor**: Karaoke, TikTok, Pill, One word, Cinematic, Boxed, Outlined, Comic, Impact, Hormozi, MrBeast, and Clean styles with drag-to-reposition and word-timing tools.
+- **Visual Clip Editor**: Re-edit saved clips, split/duplicate/trim timeline pieces, export reaction GIFs, and bundle editing tracks without re-downloading.
+- **YouTube Feed & Creators Watchlist**: Track live gaming creators and recent uploads directly inside the workspace.
+- **Phone Remote**: Control live clipping and preview finished clips from mobile on `/m`.
+
+## Quick Start
+
+```bash
+git clone https://github.com/asur-814/cliphub
+cd cliphub
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`.
+
+## Build & Test
+
+```bash
+npm run build
+npm run lint
+node --test src/core.test.ts
+```
+
+## License
+
+Open-source under the GNU Affero General Public License v3.0 (see `LICENSE`).
