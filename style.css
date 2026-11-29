@@ -643,6 +643,55 @@ details.lite summary small { color: var(--muted); margin-left: 6px; }
 .readiness .bad b { color: #fb7185; }
 .readiness .bad { cursor: pointer; color: #fecdd3; }
 
+.yt-assist {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(15, 22, 32, 0.96));
+  display: grid;
+  gap: 12px;
+}
+.yt-assist[hidden] { display: none; }
+.yt-assist-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.yt-assist-head b { color: var(--accent-hi); font-size: 14px; }
+.yt-assist-head p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; }
+.yt-assist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.yt-assist-paste {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.yt-assist-paste textarea {
+  flex: 1;
+  min-width: 240px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+  resize: vertical;
+}
+.yt-assist-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.yt-assist-foot details { color: var(--muted); }
+.yt-assist-foot summary { cursor: pointer; color: var(--teal); font-weight: 600; }
+.yt-assist-foot ol { margin: 6px 0 0 18px; line-height: 1.6; }
+
 @media (max-width: 1000px) {
   .sidebar { width: 180px; }
   main { margin-left: 180px; padding: 24px 20px; }

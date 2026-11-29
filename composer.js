@@ -138,10 +138,10 @@
       $('composer-change').onclick = () => { setAdvanced(true); open('options'); };
     }
     // remember what the person chose last time, so nobody has to open Advanced twice
-    const PREFS = 'neon-prefs';
+    const PREFS = 'cliphub-prefs';
     const PREF_IDS = ['srcq', 'count', 'minlen', 'length', 'mode', 'language', 'aspect', 'resolution', 'accurate'];
     try {
-      const saved = JSON.parse(localStorage.getItem(PREFS) || '{}');
+      const saved = JSON.parse(localStorage.getItem(PREFS) || localStorage.getItem('neon-prefs') || '{}');
       PREF_IDS.forEach(i => { if (saved[i] != null && $(i)) $(i).value = saved[i]; });
       if (saved.captions != null && $('captions')) $('captions').checked = !!saved.captions;
       if (saved.layout) { const b = document.querySelector('[data-layout="' + saved.layout + '"]'); if (b) b.click(); }
@@ -210,56 +210,78 @@
       } catch (e) { /* ignore */ }
       return progressCache[id] || {};
     }
-    async function refresh() {
+    let pollTimer = null;
+    let refreshing = false;
+    function scheduleNext(active) {
+      clearTimeout(pollTimer);
       if (document.hidden) return;
-      let runtime = { active: [] };
-      let queue = { jobs: [], paused: false };
-      try { runtime = await (await fetch('/runtime')).json(); } catch (e) { return; }
-      try { queue = await (await fetch('/queue')).json(); } catch (e) { /* queue is PC only */ }
-      const items = [];
-      const queuedChild = new Set((queue.jobs || []).map(j => j.child).filter(Boolean));
-      for (const a of runtime.active || []) {
-        if (queuedChild.has(a.id)) continue;
-        const pr = await progressOf(a.id);
-        if (pr.show === false) continue;          // an internal render step of a bigger job
-        items.push({ kind: 'run', title: pr.title || 'Clip job ' + a.id.slice(0, 6), stage: a.stage || a.status, p: pr.p, phase: pr.phase, id: a.id });
-      }
-      for (const j of queue.jobs || []) {
-        const url = (j.payload && (j.payload.url || j.payload.id)) || 'Saved clip';
-        if (j.status === 'running') {
-          const pr = j.child ? await progressOf(j.child) : {};
-          items.push({ kind: 'run', title: nice(url), stage: (j.result && j.result.stage) || 'Running', p: pr.p, phase: pr.phase, id: j.id, queued: true });
-        } else if (j.status === 'queued') {
-          items.push({ kind: 'wait', title: nice(url), stage: j.not_before > Date.now() / 1000 ? 'Scheduled' : 'Waiting for its turn', id: j.id });
-        } else if (['error', 'interrupted'].includes(j.status) && Date.now() / 1000 - (j.updated || 0) < 3 * 3600) {
-          items.push({ kind: 'bad', title: nice(url), stage: (j.result && j.result.error) || 'Stopped', id: j.id });
-        }
-      }
-      activity.hidden = !items.length;
-      if (!items.length) return;
-      const running = items.filter(i => i.kind === 'run').length;
-      const waiting = items.filter(i => i.kind === 'wait').length;
-      $('activity-title').textContent = 'Activity';
-      $('activity-sub').textContent = [running ? running + ' running' : '', waiting ? waiting + ' waiting' : '', queue.paused ? 'queue paused' : ''].filter(Boolean).join(' · ');
-      $('activity-list').innerHTML = items.map(i => {
-        const pct = typeof i.p === 'number' ? Math.max(3, Math.round(i.p * 100)) : null;
-        const chip = i.kind === 'run' ? 'Running' : i.kind === 'wait' ? 'Waiting' : 'Needs retry';
-        const bar = i.kind === 'run' ? '<div class="abar"><i style="width:' + (pct == null ? 35 : pct) + '%"' + (pct == null ? ' class="indet"' : '') + '></i></div>' : '';
-        const action = i.kind === 'wait' ? '<button type="button" class="mini-btn" data-act="cancel" data-id="' + esc(i.id) + '">Cancel</button>'
-          : i.kind === 'bad' ? '<button type="button" class="mini-btn" data-act="retry" data-id="' + esc(i.id) + '">Retry</button>' : '';
-        return '<div class="arow ' + i.kind + '"><span class="achip">' + chip + '</span><div class="atext"><b>' + esc(i.title) + '</b><small>' + esc(String(i.stage).slice(0, 140)) + (pct != null && i.kind === 'run' ? ' · ' + pct + '%' : '') + '</small>' + bar + makeStepsMarkup(i.phase) + '</div>' + action + '</div>';
-      }).join('');
+      pollTimer = setTimeout(() => refresh(false), active ? 1500 : 12000);
     }
+    async function refresh(forceNow) {
+      if (document.hidden && !forceNow) return;
+      if (refreshing) return;
+      refreshing = true;
+      let hasActive = false;
+      try {
+        let runtime = { active: [] };
+        let queue = { jobs: [], paused: false };
+        try {
+          const [rtRes, qRes] = await Promise.all([fetch('/runtime'), fetch('/queue').catch(() => null)]);
+          if (rtRes.ok) runtime = await rtRes.json();
+          if (qRes && qRes.ok) queue = await qRes.json();
+        } catch (e) { return; }
+        window.__cliphubLastActivity = { runtime, queue };
+        window.dispatchEvent(new CustomEvent('cliphub:activity', { detail: { runtime, queue } }));
+        const items = [];
+        const queuedChild = new Set((queue.jobs || []).map(j => j.child).filter(Boolean));
+        for (const a of runtime.active || []) {
+          if (queuedChild.has(a.id)) continue;
+          const pr = await progressOf(a.id);
+          if (pr.show === false) continue;          // an internal render step of a bigger job
+          items.push({ kind: 'run', title: pr.title || 'Clip job ' + a.id.slice(0, 6), stage: a.stage || a.status, p: pr.p, phase: pr.phase, id: a.id });
+        }
+        for (const j of queue.jobs || []) {
+          const url = (j.payload && (j.payload.url || j.payload.id)) || 'Saved clip';
+          if (j.status === 'running') {
+            const pr = j.child ? await progressOf(j.child) : {};
+            items.push({ kind: 'run', title: nice(url), stage: (j.result && j.result.stage) || 'Running', p: pr.p, phase: pr.phase, id: j.id, queued: true });
+          } else if (j.status === 'queued') {
+            items.push({ kind: 'wait', title: nice(url), stage: j.not_before > Date.now() / 1000 ? 'Scheduled' : 'Waiting for its turn', id: j.id });
+          } else if (['error', 'interrupted'].includes(j.status) && Date.now() / 1000 - (j.updated || 0) < 3 * 3600) {
+            items.push({ kind: 'bad', title: nice(url), stage: (j.result && j.result.error) || 'Stopped', id: j.id });
+          }
+        }
+        hasActive = items.some(i => i.kind === 'run' || i.kind === 'wait');
+        activity.hidden = !items.length;
+        if (!items.length) return;
+        const running = items.filter(i => i.kind === 'run').length;
+        const waiting = items.filter(i => i.kind === 'wait').length;
+        $('activity-title').textContent = 'Activity';
+        $('activity-sub').textContent = [running ? running + ' running' : '', waiting ? waiting + ' waiting' : '', queue.paused ? 'queue paused' : ''].filter(Boolean).join(' · ');
+        $('activity-list').innerHTML = items.map(i => {
+          const pct = typeof i.p === 'number' ? Math.max(3, Math.round(i.p * 100)) : null;
+          const chip = i.kind === 'run' ? 'Running' : i.kind === 'wait' ? 'Waiting' : 'Needs retry';
+          const bar = i.kind === 'run' ? '<div class="abar"><i style="width:' + (pct == null ? 35 : pct) + '%"' + (pct == null ? ' class="indet"' : '') + '></i></div>' : '';
+          const action = i.kind === 'wait' ? '<button type="button" class="mini-btn" data-act="cancel" data-id="' + esc(i.id) + '">Cancel</button>'
+            : i.kind === 'bad' ? '<button type="button" class="mini-btn" data-act="retry" data-id="' + esc(i.id) + '">Retry</button>' : '';
+          return '<div class="arow ' + i.kind + '"><span class="achip">' + chip + '</span><div class="atext"><b>' + esc(i.title) + '</b><small>' + esc(String(i.stage).slice(0, 140)) + (pct != null && i.kind === 'run' ? ' · ' + pct + '%' : '') + '</small>' + bar + makeStepsMarkup(i.phase) + '</div>' + action + '</div>';
+        }).join('');
+      } finally {
+        refreshing = false;
+        scheduleNext(hasActive);
+      }
+    }
+    window.__cliphubRefreshActivity = () => refresh(true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); else clearTimeout(pollTimer); });
     $('activity-list').addEventListener('click', async e => {
       const b = e.target.closest('button[data-act]');
       if (!b) return;
       b.disabled = true;
       try { await fetch('/queue/' + b.dataset.id + '/' + b.dataset.act, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (err) { /* ignore */ }
-      refresh();
+      refresh(true);
     });
-    refresh();
-    setInterval(refresh, 3000);
+    refresh(true);
   }
-  if (document.readyState === 'complete') setTimeout(init, 200);
-  else window.addEventListener('load', () => setTimeout(init, 200));
+  if (document.readyState === 'complete') setTimeout(init, 150);
+  else window.addEventListener('load', () => setTimeout(init, 150));
 })();

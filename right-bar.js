@@ -52,32 +52,33 @@
     }
   }
 
-  // mirror the page's own preview canvas
-  function mirror() {
+  // mirror the page's own preview canvas on demand (no idle 60fps loop)
+  function mirrorOnce() {
     const dst = $('rb-canvas');
+    const emptyNote = $('rb-empty');
+    const hasSrc = typeof sourceW !== 'undefined' && sourceW > 0;
+    if (emptyNote) emptyNote.style.display = hasSrc ? 'none' : '';
     try {
       if (dst && typeof pc !== 'undefined' && pc.canvas && document.body.classList.contains('rb-open')) {
-        const x = dst.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, dst.width, dst.height);
-        if (typeof c !== 'undefined' && c.width && typeof still !== 'undefined') x.drawImage(pc.canvas, 0, 0, dst.width, dst.height);
-        if (!window.__rbHint) { window.__rbHint = 1; }
+        const x = dst.getContext('2d');
+        x.fillStyle = '#000';
+        x.fillRect(0, 0, dst.width, dst.height);
+        if (hasSrc) x.drawImage(pc.canvas, 0, 0, dst.width, dst.height);
       }
     } catch (e) { /* page preview not ready */ }
-    requestAnimationFrame(mirror);
   }
+  window.__cliphubMirrorPreview = mirrorOnce;
 
-  async function refresh() {
-    if (document.hidden) return;
+  async function renderActivity(rt, queueData) {
     const live = $('rb-live'); if (!live) return;
     try {
-      const rt = await get('/runtime');
-      let q = [];
-      try { q = ((await get('/queue')).jobs || []).filter(j => ['running', 'queued'].includes(j.status)); } catch (e) { /* PC only */ }
+      const q = ((queueData && queueData.jobs) || []).filter(j => ['running', 'queued'].includes(j.status));
       const child = new Set(q.map(j => j.child).filter(Boolean));
       const rows = [];
       const prog = async id => { try { const r = await fetch('/make/' + id); if (r.ok) { const j = await r.json(); return { p: j.progress, title: j.title || '', show: true }; } const r2 = await fetch('/status/' + id); if (r2.ok) { const j = await r2.json(); return { p: j.progress, title: j.title || '', show: !!j.url }; } } catch (e) { /* ignore */ } return {}; };
       for (const a of (rt.active || [])) {
         if (!['running', 'queued', 'starting', 'recording'].includes(a.status) || child.has(a.id)) continue;
-        const pr = await prog(a.id); if (pr.show === false) continue;       // internal render step of a bigger job
+        const pr = await prog(a.id); if (pr.show === false) continue;
         rows.push({ t: pr.title || 'Making clips', s: a.stage || a.status, p: pr.p });
       }
       for (const j of q) {
@@ -93,6 +94,20 @@
     } catch (e) { live.innerHTML = '<small class="rb-empty">Activity is unavailable.</small>'; }
   }
 
+  async function refresh() {
+    if (document.hidden) return;
+    if (window.__cliphubRefreshActivity) { window.__cliphubRefreshActivity(); return; }
+    try {
+      const rt = await get('/runtime');
+      let q = { jobs: [] };
+      try { q = await get('/queue'); } catch (e) { /* ignore */ }
+      await renderActivity(rt, q);
+    } catch (e) {
+      const live = $('rb-live');
+      if (live) live.innerHTML = '<small class="rb-empty">Activity is unavailable.</small>';
+    }
+  }
+
   function init() {
     if ($('right-bar')) return;
     const bar = document.createElement('aside');
@@ -100,17 +115,17 @@
     bar.innerHTML = '<button type="button" id="rb-toggle" class="rb-toggle" aria-label="Open or close the live preview">▶</button>' +
       '<div class="rb-inner"><div class="rb-head"><b>Live Preview (9:16)</b><span class="rb-badge">● Real-time style preview</span></div>' +
       '<div class="rb-stage"><canvas id="rb-canvas" width="360" height="640"></canvas><div class="rb-empty-note" id="rb-empty">Paste a link and press Get preview to see your clip here.</div></div>' +
-      '<button type="button" class="rb-make" id="rb-make">⚡ Make clips</button><div id="rb-live"></div>' +
+      '<button type="button" class="rb-make" id="rb-make">⚡ Make clips</button><div id="rb-live"><small class="rb-empty">Nothing is being made right now.</small></div>' +
       '<div class="rb-tabs" id="rb-tabs">' + [['caption', 'Aa Caption'], ['layout', '▦ Layout'], ['heading', '✦ Heading'], ['output', '⚙ Output']].map(([k, n]) => '<button type="button" data-tab="' + k + '">' + n + '</button>').join('') + '</div>' +
       '<div class="rb-pane" id="rb-pane"></div></div>';
     document.body.append(bar);
     try { open = localStorage.getItem('cliphub-rightbar') !== '0' && window.innerWidth > 1280; } catch (e) { /* ignore */ }
-    const set = on => { document.body.classList.toggle('rb-open', on); $('rb-toggle').textContent = on ? '▶' : '◀'; try { localStorage.setItem('cliphub-rightbar', on ? '1' : '0'); } catch (e) { /* ignore */ } };
+    const set = on => { document.body.classList.toggle('rb-open', on); $('rb-toggle').textContent = on ? '▶' : '◀'; try { localStorage.setItem('cliphub-rightbar', on ? '1' : '0'); } catch (e) { /* ignore */ } if (on) { if (window.__cliphubMarkDirty) window.__cliphubMarkDirty(); mirrorOnce(); } };
     set(open);
     $('rb-toggle').onclick = () => set(!document.body.classList.contains('rb-open'));
     bar.addEventListener('click', e => {
       const t = e.target; let b;
-      if (t.closest('#rb-make')) { const m = $('make'); if (m) { m.click(); setTimeout(refresh, 800); } return; }
+      if (t.closest('#rb-make')) { const m = $('make'); if (m) { m.click(); setTimeout(refresh, 400); } return; }
       if ((b = t.closest('[data-tab]'))) { tab = b.dataset.tab; drawPane(); return; }
       if ((b = t.closest('[data-style]'))) { press('.caption-choice[data-style="' + b.dataset.style + '"]'); }
       else if ((b = t.closest('[data-layout]'))) { press('.choice[data-layout="' + b.dataset.layout + '"]'); }
@@ -120,12 +135,14 @@
       else if ((b = t.closest('[data-q]'))) setField('srcq', b.dataset.q);
       else if ((b = t.closest('[data-n]'))) setField('count', b.dataset.n);
       else return;
-      setTimeout(drawPane, 60);
+      if (window.__cliphubMarkDirty) window.__cliphubMarkDirty();
+      setTimeout(() => { drawPane(); mirrorOnce(); }, 60);
     });
-    bar.addEventListener('change', e => { const cb = e.target.closest('[data-cb]'); if (cb) { setField(cb.dataset.cb, cb.checked); } });
-    bar.addEventListener('input', e => { if (e.target.id === 'rb-hook') setField('hook', e.target.value); });
-    drawPane(); mirror(); refresh(); setInterval(refresh, 2000);
-    setInterval(() => { const e = $('rb-empty'); if (e) { try { e.style.display = (typeof sourceW !== 'undefined' && sourceW) ? 'none' : ''; } catch (x) { /* ignore */ } } }, 700);
+    bar.addEventListener('change', e => { const cb = e.target.closest('[data-cb]'); if (cb) { setField(cb.dataset.cb, cb.checked); if (window.__cliphubMarkDirty) window.__cliphubMarkDirty(); } });
+    bar.addEventListener('input', e => { if (e.target.id === 'rb-hook') { setField('hook', e.target.value); if (window.__cliphubMarkDirty) window.__cliphubMarkDirty(); } });
+    window.addEventListener('cliphub:activity', ev => { if (ev.detail) renderActivity(ev.detail.runtime, ev.detail.queue); });
+    drawPane(); mirrorOnce();
+    if (window.__cliphubLastActivity) renderActivity(window.__cliphubLastActivity.runtime, window.__cliphubLastActivity.queue);
   }
-  if (document.readyState === 'complete') setTimeout(init, 600); else window.addEventListener('load', () => setTimeout(init, 600));
+  if (document.readyState === 'complete') setTimeout(init, 250); else window.addEventListener('load', () => setTimeout(init, 250));
 })();
